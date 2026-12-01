@@ -1,7 +1,7 @@
 //! QuickJS runtime related types.
 
 use super::{
-    opaque::RuntimeOpaque, raw::RawRuntime, InterruptHandler, MemoryUsage, PromiseHook,
+    opaque::RuntimeOpaque, raw::RawRuntime, InterruptHandler, JobError, MemoryUsage, PromiseHook,
     RejectionTracker,
 };
 use crate::allocator::Allocator;
@@ -208,6 +208,15 @@ impl Runtime {
     pub fn is_job_pending(&self) -> bool {
         self.inner.lock().is_job_pending()
     }
+
+    /// Executes one pending job.
+    ///
+    /// Returns `Ok(false)` when no job was pending. A job that throws returns
+    /// its exception as a [`JobError`] and leaves the remaining jobs queued, so
+    /// an embedder can do its own work between jobs.
+    pub fn execute_pending_job(&self) -> core::result::Result<bool, JobError> {
+        self.inner.lock().execute_pending_job()
+    }
 }
 
 // Since all functions which use runtime are behind a mutex
@@ -257,6 +266,33 @@ mod test {
         ctx.with(|ctx| {
             ctx.eval::<i32, _>("1 + 1").unwrap();
         });
+    }
+
+    #[test]
+    fn execute_pending_job_runs_one_job() {
+        let rt = Runtime::new().unwrap();
+        let ctx = crate::Context::full(&rt).unwrap();
+        // A reaction's ordinary throw only rejects its promise; QuickJS's
+        // uncatchable InternalError is what makes a job itself fail.
+        ctx.with(|ctx| {
+            ctx.eval::<(), _>(
+                "globalThis.ran = 0; \
+                 Promise.resolve().then(() => { throw new InternalError('first'); }); \
+                 Promise.resolve().then(() => { ran++; });",
+            )
+            .unwrap();
+        });
+        let error = rt.execute_pending_job().unwrap_err();
+        ctx.with(|ctx| {
+            let exception = error.into_value(&ctx).unwrap();
+            let message: alloc::string::String =
+                exception.as_object().unwrap().get("message").unwrap();
+            assert_eq!(message, "first");
+            assert_eq!(ctx.globals().get::<_, i32>("ran").unwrap(), 0);
+        });
+        assert!(rt.execute_pending_job().unwrap());
+        assert!(!rt.execute_pending_job().unwrap());
+        ctx.with(|ctx| assert_eq!(ctx.globals().get::<_, i32>("ran").unwrap(), 1));
     }
 
     #[test]
