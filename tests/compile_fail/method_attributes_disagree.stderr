@@ -1,11 +1,17 @@
 error: getter and setter for the same property must agree on `enumerable`.
   --> tests/compile_fail/method_attributes_disagree.rs:17:5
    |
-17 |     #[qjs(set, rename = "value", enumerable = false)]
-   |     ^
+17 | /     #[qjs(set, rename = "value", enumerable = false)]
+18 | |     fn set_value(&mut self, value: u32) {
+19 | |         self.value = value
+20 | |     }
+   | |_____^
 
 error: getter defined here.
   --> tests/compile_fail/method_attributes_disagree.rs:12:5
    |
-12 |     #[qjs(get, rename = "value", enumerable)]
-   |     ^
+12 | /     #[qjs(get, rename = "value", enumerable)]
+13 | |     fn get_value(&self) -> u32 {
+14 | |         self.value
+15 | |     }
+   | |_____^
