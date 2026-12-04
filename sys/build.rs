@@ -111,6 +111,7 @@ fn main() {
         "dump-promise",
         "dump-read-object",
         "disable-assertions",
+        "disable-dumps",
     ];
 
     for feature in &features {
@@ -146,6 +147,25 @@ fn main() {
 
     #[cfg(feature = "disable-assertions")]
     defines.push(("NDEBUG".into(), None));
+
+    #[cfg(all(
+        feature = "disable-dumps",
+        not(any(
+            feature = "dump-bytecode",
+            feature = "dump-gc",
+            feature = "dump-gc-free",
+            feature = "dump-free",
+            feature = "dump-leaks",
+            feature = "dump-mem",
+            feature = "dump-objects",
+            feature = "dump-atoms",
+            feature = "dump-shapes",
+            feature = "dump-module-resolve",
+            feature = "dump-promise",
+            feature = "dump-read-object",
+        ))
+    ))]
+    defines.push(("QJS_DISABLE_DUMPS".into(), None));
 
     let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap();
 
